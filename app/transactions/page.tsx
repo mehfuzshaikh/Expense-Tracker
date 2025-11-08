@@ -9,12 +9,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Plus, Edit, Trash2, Search, ArrowUpCircle, ArrowDownCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Edit, Trash2, Search, ArrowUpCircle, ArrowDownCircle, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CATEGORIES } from '@/types';
 import { formatCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { generateTransactionPDF } from '@/lib/pdf-generator';
 
 interface AdvancedSearchErrors {
   dateTo?: string;
@@ -36,6 +38,9 @@ export default function TransactionsPage() {
   const [maxAmount, setMaxAmount] = useState('');
   const [showAdvancedSearch, setShowAdvancedSearch] = useState(false);
   const [errors, setErrors] = useState<AdvancedSearchErrors>({});
+  const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
+  const [downloadMonth, setDownloadMonth] = useState('all');
+  const [downloadYear, setDownloadYear] = useState('all');
 
   // Get unique years from transactions
   const availableYears = useMemo(() => {
@@ -278,6 +283,41 @@ export default function TransactionsPage() {
 
   const allCategories = [...CATEGORIES.income, ...CATEGORIES.expense];
 
+  // Filter transactions for PDF based on selected month and year
+  const getFilteredTransactionsForPDF = () => {
+    let filtered = [...state.transactions];
+
+    if (downloadYear !== 'all') {
+      filtered = filtered.filter(t => {
+        const year = new Date(t.date).getFullYear();
+        return year === parseInt(downloadYear);
+      });
+    }
+
+    if (downloadMonth !== 'all') {
+      filtered = filtered.filter(t => {
+        const month = new Date(t.date).getMonth() + 1;
+        return month === parseInt(downloadMonth);
+      });
+    }
+
+    // Sort by date (newest first)
+    return filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  };
+
+  const generatePDF = () => {
+    const filteredTransactions = getFilteredTransactionsForPDF();
+    
+    generateTransactionPDF({
+      transactions: filteredTransactions,
+      downloadMonth,
+      downloadYear,
+      months,
+    });
+    
+    setIsDownloadModalOpen(false);
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
@@ -295,7 +335,16 @@ export default function TransactionsPage() {
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.5, delay: 0.2 }}
+            className="flex gap-2"
           >
+            <Button 
+              onClick={() => setIsDownloadModalOpen(true)} 
+              variant="outline"
+              className="gap-2 w-full sm:w-auto"
+            >
+              <Download className="h-4 w-4" />
+              Download PDF
+            </Button>
             <Button onClick={() => setIsFormOpen(true)} className="gap-2 w-full sm:w-auto">
               <Plus className="h-4 w-4" />
               Add Transaction
@@ -571,6 +620,65 @@ export default function TransactionsPage() {
         onOpenChange={handleFormClose}
         transaction={editingTransaction}
       />
+
+      {/* Download PDF Modal */}
+      <Dialog open={isDownloadModalOpen} onOpenChange={setIsDownloadModalOpen}>
+        <DialogContent onClose={() => setIsDownloadModalOpen(false)}>
+          <DialogHeader>
+            <DialogTitle>Download Transactions as PDF</DialogTitle>
+            <DialogDescription>
+              Select month and year to filter transactions for download
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">
+                Month
+              </label>
+              <Select
+                value={downloadMonth}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setDownloadMonth(e.target.value)}
+              >
+                <option value="all">All Months</option>
+                {months.map((month) => (
+                  <option key={month.value} value={month.value}>
+                    {month.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">
+                Year
+              </label>
+              <Select
+                value={downloadYear}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setDownloadYear(e.target.value)}
+              >
+                <option value="all">All Years</option>
+                {availableYears.map((year) => (
+                  <option key={year} value={year.toString()}>
+                    {year}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex gap-2 justify-end pt-4">
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => setIsDownloadModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button onClick={generatePDF} className="gap-2">
+                <Download className="h-4 w-4" />
+                Download PDF
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
